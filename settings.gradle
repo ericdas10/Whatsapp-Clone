@@ -1,0 +1,5 @@
+rootProject.name = 'back_wapp_clone'
+include 'Model'
+include 'Persistence'
+include 'RESTServices'
+
