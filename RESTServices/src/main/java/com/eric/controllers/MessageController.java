@@ -6,11 +6,17 @@ import com.eric.MessageType;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
-import java.util.List;
-import java.util.Optional;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.util.*;
 
 @RestController
 @RequestMapping("/messages")
@@ -23,16 +29,33 @@ public class MessageController {
     @PostMapping("/private")
     public ResponseEntity<MessageDTO> sendPrivateMessage(@Valid @RequestBody MessageDTO messageDTO) {
         try {
-            MessageDTO message = messageService.sendPrivateMessage(
+            final boolean hasFile = messageDTO.getFileUrl() != null && !messageDTO.getFileUrl().isBlank();
+
+            MessageDTO message = hasFile
+                    ? messageService.sendFileMessage(
                     messageDTO.getSenderId(),
                     messageDTO.getReceiverId(),
-                    messageDTO.getContent()
+                    messageDTO.getFileUrl(),
+                    messageDTO.getFileName(),
+                    messageDTO.getFileSize(),
+                    messageDTO.getMessageType() != null ? messageDTO.getMessageType() : MessageType.FILE
+            )
+                    : messageService.sendPrivateMessage(
+                    messageDTO.getSenderId(),
+                    messageDTO.getReceiverId(),
+                    messageDTO.getContent(),
+                    messageDTO.getFileUrl(),
+                    messageDTO.getFileName(),
+                    messageDTO.getFileSize(),
+                    messageDTO.getMessageType() != null ? messageDTO.getMessageType() : MessageType.FILE
             );
+
             return ResponseEntity.status(HttpStatus.CREATED).body(message);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().build();
         }
     }
+
 
     @PostMapping("/group")
     public ResponseEntity<MessageDTO> sendGroupMessage(@Valid @RequestBody MessageDTO messageDTO) {
@@ -92,10 +115,11 @@ public class MessageController {
     }
 
     @PutMapping("/{messageId}/read")
-    public ResponseEntity<MessageDTO> markAsRead(@PathVariable Long messageId) {
-        Optional<MessageDTO> message = messageService.markMessageAsRead(messageId);
-        return message.map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    public ResponseEntity<Void> markAsRead(@PathVariable Long messageId) {
+        var result = messageService.markMessageAsRead(messageId);
+        return result.isPresent()
+                ? ResponseEntity.noContent().build()
+                : ResponseEntity.notFound().build();
     }
 
     @DeleteMapping("/{messageId}")
@@ -120,4 +144,35 @@ public class MessageController {
         List<MessageDTO> messages = messageService.getRecentGroupMessages(groupId, limit);
         return ResponseEntity.ok(messages);
     }
+
+    @PostMapping(path = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Map<String, Object> upload(@RequestPart("file") MultipartFile file) {
+        try {
+            // 1) Make sure upload folder exists
+            Path uploadDir = Paths.get("uploads");
+            if (!Files.exists(uploadDir)) {
+                Files.createDirectories(uploadDir);
+            }
+
+            // 2) Generate unique filename and save
+            String original = Objects.requireNonNull(file.getOriginalFilename());
+            String ext = original.contains(".") ? original.substring(original.lastIndexOf(".")) : "";
+            String name = UUID.randomUUID() + ext;
+            Path target = uploadDir.resolve(name);
+            Files.copy(file.getInputStream(), target, StandardCopyOption.REPLACE_EXISTING);
+
+            // 3) Build URL (you'll expose this folder below)
+            String url = "/uploads/" + name;
+
+            return Map.of(
+                    "url", url,
+                    "name", original,
+                    "size", file.getSize(),
+                    "contentType", file.getContentType()
+            );
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to upload file", e);
+        }
+    }
+
 }

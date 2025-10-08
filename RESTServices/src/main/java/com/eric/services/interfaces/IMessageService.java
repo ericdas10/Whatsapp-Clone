@@ -6,7 +6,16 @@ import java.util.List;
 import java.util.Optional;
 
 public interface IMessageService {
-    MessageDTO sendPrivateMessage(Long senderId, Long receiverId, String content);
+//    MessageDTO sendPrivateMessage(Long senderId, Long receiverId, String content);
+    MessageDTO sendPrivateMessage(
+            Long senderId,
+            Long receiverId,
+            String content,
+            String fileUrl,
+            String fileName,
+            Long fileSize,
+            MessageType messageType
+    );
     MessageDTO sendGroupMessage(Long senderId, Long groupId, String content);
     MessageDTO sendFileMessage(Long senderId, Long receiverId, String fileUrl, String fileName, Long fileSize, MessageType messageType);
     List<MessageDTO> getPrivateMessages(Long userId1, Long userId2);

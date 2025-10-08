@@ -12,6 +12,7 @@ import com.eric.repositories.interfaces.IChatGroupRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import jakarta.persistence.EntityManagerFactory;
 
 import java.util.List;
 import java.util.Optional;
@@ -31,22 +32,33 @@ public class MessageService implements IMessageService {
     private IChatGroupRepository chatGroupRepository;
 
     @Override
-    public MessageDTO sendPrivateMessage(Long senderId, Long receiverId, String content) {
+    public MessageDTO sendPrivateMessage(
+            Long senderId,
+            Long receiverId,
+            String content,
+            String fileUrl,
+            String fileName,
+            Long fileSize,
+            MessageType messageType
+    ) {
         Optional<User> sender = userRepository.findOne(senderId);
         Optional<User> receiver = userRepository.findOne(receiverId);
-
         if (sender.isEmpty() || receiver.isEmpty()) {
             throw new RuntimeException("User not found");
         }
 
         Message message = new Message(sender.get(), receiver.get(), content);
-        Optional<Message> savedMessage = messageRepository.save(message);
+        message.setFileUrl(fileUrl);
+        message.setFileName(fileName);
+        message.setFileSize(fileSize);
+        message.setMessageType(messageType != null ? messageType : MessageType.TEXT);
 
-        if (savedMessage.isPresent()) {
-            return convertToDTO(savedMessage.get());
-        }
+        Optional<Message> saved = messageRepository.save(message);
+        if (saved.isPresent()) return convertToDTO(saved.get());
         throw new RuntimeException("Failed to send message");
     }
+
+
 
     @Override
     public MessageDTO sendGroupMessage(Long senderId, Long groupId, String content) {
@@ -134,16 +146,28 @@ public class MessageService implements IMessageService {
     }
 
     @Override
+    @Transactional
     public Optional<MessageDTO> markMessageAsRead(Long messageId) {
-        Optional<Message> message = messageRepository.findOne(messageId);
-        if (message.isPresent()) {
-            Message m = message.get();
-            m.setIsRead(true);
-            Optional<Message> updatedMessage = messageRepository.update(messageId, m);
-            return updatedMessage.map(this::convertToDTO);
-        }
-        return Optional.empty();
+        // 1) Find the message to learn who the receiver is
+        var opt = messageRepository.findOne(messageId);
+        if (opt.isEmpty()) return Optional.empty();
+
+        var msg = opt.get();
+        // Only private messages have a receiver; skip otherwise
+        if (msg.getReceiver() == null) return Optional.empty();
+
+        // 2) Update by ID (safe, single-row UPDATE)
+        int updated = messageRepository.markPrivateAsRead(messageId, msg.getReceiver().getId());
+        if (updated == 0) return Optional.empty();
+
+        // 3) Return a tiny DTO WITHOUT touching lazy associations
+        MessageDTO dto = new MessageDTO();
+        dto.setId(messageId);
+        dto.setIsRead(true);
+        dto.setReadAt(java.time.LocalDateTime.now());
+        return Optional.of(dto);
     }
+
 
     @Override
     public void deleteMessage(Long messageId) {
@@ -166,35 +190,45 @@ public class MessageService implements IMessageService {
         return messageRepository.countUnreadMessages(user.get());
     }
 
-    @Override
     @Transactional(readOnly = true)
-    public List<MessageDTO> getRecentPrivateMessages(Long userId1, Long userId2, int limit) {
-        Optional<User> user1 = userRepository.findOne(userId1);
-        Optional<User> user2 = userRepository.findOne(userId2);
-
-        if (user1.isEmpty() || user2.isEmpty()) {
-            throw new RuntimeException("User not found");
-        }
-
-        return messageRepository.findRecentPrivateMessages(user1.get(), user2.get(), limit)
-                .stream()
-                .map(this::convertToDTO)
-                .collect(Collectors.toList());
+    public List<MessageDTO> getRecentPrivateMessages(Long u1, Long u2, int limit) {
+        return messageRepository.findRecentPrivate(u1, u2, limit).stream()
+                .map(m -> new MessageDTO(
+                        m.getId(),
+                        m.getSender().getId(),
+                        m.getSender().getUsername(),
+                        m.getContent(),
+                        m.getFileUrl(),
+                        m.getFileName(),
+                        m.getFileSize(),
+                        m.getMessageType(),
+                        m.getSentAt(),
+                        m.getIsRead(),
+                        m.getReadAt()
+                ))
+                .toList();
     }
 
-    @Override
     @Transactional(readOnly = true)
-    public List<MessageDTO> getRecentGroupMessages(Long groupId, int limit) {
-        Optional<ChatGroup> group = chatGroupRepository.findOne(groupId);
-        if (group.isEmpty()) {
-            throw new RuntimeException("Group not found");
-        }
-
-        return messageRepository.findRecentGroupMessages(group.get(), limit)
-                .stream()
-                .map(this::convertToDTO)
-                .collect(Collectors.toList());
+    public List<MessageDTO> getRecentGroupMessages(Long gid, int limit) {
+        return messageRepository.findRecentGroup(gid, limit).stream()
+                .map(m -> new MessageDTO(
+                        m.getId(),
+                        m.getSender().getId(),
+                        m.getSender().getUsername(),
+                        m.getContent(),
+                        m.getFileUrl(),
+                        m.getFileName(),
+                        m.getFileSize(),
+                        m.getMessageType(),
+                        m.getSentAt(),
+                        m.getIsRead(),
+                        m.getReadAt()
+                ))
+                .toList();
     }
+
+
 
     private MessageDTO convertToDTO(Message message) {
         MessageDTO dto = new MessageDTO();

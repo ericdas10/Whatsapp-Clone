@@ -131,7 +131,6 @@ public abstract class AbstractHibernateRepository<ID, E extends Entity<ID>> impl
         }
     }
 
-    // Helper method for executing single result queries
     protected Optional<E> executeSingleResultQuery(String hql, Object... parameters) {
         try (Session session = sessionFactory.openSession()) {
             Query<E> query = session.createQuery(hql, entityClass);

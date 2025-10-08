@@ -1,19 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<beans xmlns="http://www.springframework.org/schema/beans"
-       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-       xmlns:context="http://www.springframework.org/schema/context"
-       xsi:schemaLocation="http://www.springframework.org/schema/beans
-                           http://www.springframework.org/schema/beans/spring-beans.xsd
-                           http://www.springframework.org/schema/context
-                           http://www.springframework.org/schema/context/spring-context.xsd">
+<beans
+        xmlns="http://www.springframework.org/schema/beans"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xmlns:context="http://www.springframework.org/schema/context"
+        xmlns:tx="http://www.springframework.org/schema/tx"
+        xsi:schemaLocation="
+      http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd
+      http://www.springframework.org/schema/context https://www.springframework.org/schema/context/spring-context.xsd
+      http://www.springframework.org/schema/tx     https://www.springframework.org/schema/tx/spring-tx.xsd">
 
-    <!-- Load properties from hibernate.properties -->
-    <bean id="properties" class="org.springframework.beans.factory.config.PropertyPlaceholderConfigurer">
-        <property name="location" value="classpath:hibernate.properties"/>
-        <property name="ignoreUnresolvablePlaceholders" value="true"/>
-    </bean>
+    <!-- Load properties so ${...} works; both files are optional -->
+    <context:property-placeholder
+            ignore-unresolvable="true"
+            location="classpath:hibernate.properties,classpath:application.properties"/>
 
-    <!-- Configure Properties bean for repositories -->
+    <!-- Aggregate the Hibernate properties into one bean for legacy repos -->
     <bean id="hibernateProps" class="java.util.Properties">
         <constructor-arg>
             <props>
@@ -29,20 +30,20 @@
         </constructor-arg>
     </bean>
 
-    <!-- Configure Hibernate Repository beans -->
-    <bean id="userRepository" class="com.eric.repositories.hibernate.UserHibernateRepository">
+    <!-- Legacy Hibernate-style repositories (you asked to KEEP these) -->
+    <bean id="userRepository"        class="com.eric.repositories.hibernate.UserHibernateRepository">
         <constructor-arg ref="hibernateProps"/>
     </bean>
 
-    <bean id="friendshipRepository" class="com.eric.repositories.hibernate.FriendshipHibernateRepository">
+    <bean id="friendshipRepository"  class="com.eric.repositories.hibernate.FriendshipHibernateRepository">
         <constructor-arg ref="hibernateProps"/>
     </bean>
 
-    <bean id="messageRepository" class="com.eric.repositories.hibernate.MessageHibernateRepository">
+    <bean id="messageRepository"     class="com.eric.repositories.hibernate.MessageHibernateRepository">
         <constructor-arg ref="hibernateProps"/>
     </bean>
 
-    <bean id="chatGroupRepository" class="com.eric.repositories.hibernate.ChatGroupHibernateRepository">
+    <bean id="chatGroupRepository"   class="com.eric.repositories.hibernate.ChatGroupHibernateRepository">
         <constructor-arg ref="hibernateProps"/>
     </bean>
 
@@ -50,10 +51,33 @@
         <constructor-arg ref="hibernateProps"/>
     </bean>
 
-    <!-- Enable component scanning -->
-    <context:component-scan base-package="com.eric">
-        <!-- Exclude JPA repositories to avoid conflicts -->
-        <context:exclude-filter type="annotation" expression="org.springframework.data.repository.NoRepositoryBean"/>
-    </context:component-scan>
+    <!-- Component scan for @Service/@Component/@Repository (your codebase) -->
+    <context:component-scan base-package="com.eric"/>
+
+    <!-- JPA infrastructure so @PersistenceContext works in your custom repos -->
+    <bean id="dataSource" class="org.springframework.jdbc.datasource.DriverManagerDataSource">
+        <property name="driverClassName" value="${hibernate.connection.driver_class}"/>
+        <property name="url"             value="${hibernate.connection.url}"/>
+        <property name="username"        value="${hibernate.connection.username}"/>
+        <property name="password"        value="${hibernate.connection.password}"/>
+    </bean>
+
+    <bean id="jpaVendorAdapter" class="org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter">
+        <property name="showSql"          value="${hibernate.show_sql:true}"/>
+        <property name="databasePlatform" value="${hibernate.dialect}"/>
+        <property name="generateDdl"      value="false"/>
+    </bean>
+
+    <bean id="entityManagerFactory" class="org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean">
+        <property name="dataSource"       ref="dataSource"/>
+        <!-- include all packages containing @Entity classes -->
+        <property name="packagesToScan"   value="com.eric"/>
+        <property name="jpaVendorAdapter" ref="jpaVendorAdapter"/>
+        <property name="jpaProperties"    ref="hibernateProps"/>
+    </bean>
+
+    <bean id="transactionManager" class="org.springframework.orm.jpa.JpaTransactionManager">
+        <property name="entityManagerFactory" ref="entityManagerFactory"/>
+    </bean>
 
 </beans>

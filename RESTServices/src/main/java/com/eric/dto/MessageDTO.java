@@ -4,7 +4,10 @@ import com.eric.MessageType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+
+
 
 public class MessageDTO {
     private Long id;
@@ -33,9 +36,18 @@ public class MessageDTO {
     // Constructors
     public MessageDTO() {}
 
-    public MessageDTO(Long senderId, String content) {
+    public MessageDTO(Long id, Long senderId, String senderUsername, String content, String fileUrl, String fileName, Long fileSize, MessageType messageType, LocalDateTime sentAt, boolean isRead, LocalDateTime readAt) {
+        this.id = id;
         this.senderId = senderId;
+        this.senderUsername = senderUsername;
         this.content = content;
+        this.fileUrl = fileUrl;
+        this.fileName = fileName;
+        this.fileSize = fileSize;
+        this.messageType = messageType;
+        this.sentAt = sentAt;
+        this.isRead = isRead;
+        this.readAt = readAt;
     }
 
     // Getters and Setters
@@ -84,3 +96,5 @@ public class MessageDTO {
     public LocalDateTime getReadAt() { return readAt; }
     public void setReadAt(LocalDateTime readAt) { this.readAt = readAt; }
 }
+
+

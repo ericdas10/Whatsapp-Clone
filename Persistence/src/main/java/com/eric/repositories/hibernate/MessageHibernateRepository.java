@@ -5,8 +5,12 @@ import com.eric.Message;
 import com.eric.User;
 import com.eric.ChatGroup;
 import com.eric.MessageType;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.hibernate.Session;
 import org.hibernate.query.Query;
+import org.springframework.transaction.annotation.Transactional;
+
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -16,6 +20,95 @@ public class MessageHibernateRepository extends AbstractHibernateRepository<Long
 
     public MessageHibernateRepository(Properties props) {
         super(props, Message.class);
+    }
+
+    @PersistenceContext
+    private EntityManager em;
+
+    @Override
+    public List<Message> findRecentPrivate(Long u1, Long u2, int limit) {
+        var q = """
+        select m from Message m
+          join fetch m.sender s
+          join fetch m.receiver r
+        where (s.id = :u1 and r.id = :u2)
+           or (s.id = :u2 and r.id = :u1)
+        order by m.sentAt asc
+    """;
+        return em.createQuery(q, Message.class)
+                .setParameter("u1", u1)
+                .setParameter("u2", u2)
+                .setMaxResults(limit)
+                .getResultList();
+    }
+
+    @Override
+    public List<Message> findRecentGroup(Long gid, int limit) {
+        var q = """
+        select m from Message m
+          join fetch m.sender s
+        where m.group.id = :gid
+        order by m.sentAt asc
+    """;
+        return em.createQuery(q, Message.class)
+                .setParameter("gid", gid)
+                .setMaxResults(limit)
+                .getResultList();
+    }
+
+    @Override
+    @Transactional
+    public void markAsRead(Long messageId, Long userId) {
+        // Only allow the receiver to mark as read
+        String jpql = """
+        update Message m
+        set m.isRead = true, m.readAt = CURRENT_TIMESTAMP
+        where m.id = :mid
+          and m.receiver.id = :uid
+          and m.isRead = false
+    """;
+        em.createQuery(jpql)
+                .setParameter("mid", messageId)
+                .setParameter("uid", userId)
+                .executeUpdate();
+    }
+
+    @Override
+    @Transactional // IMPORTANT: this method must run in a transaction
+    public int markPrivateAsRead(Long messageId, Long receiverId) {
+        String jpql = """
+            update Message m
+            set m.isRead = true, m.readAt = CURRENT_TIMESTAMP
+            where m.id = :mid
+              and m.receiver.id = :rid
+              and m.isRead = false
+        """;
+        int updated = em.createQuery(jpql)
+                .setParameter("mid", messageId)
+                .setParameter("rid", receiverId)
+                .executeUpdate();
+
+        // optional: ensure changes are flushed before returning
+        em.flush();
+        return updated;
+    }
+
+    @Override
+    @Transactional
+    public int markPrivateThreadAsRead(Long receiverId, Long otherUserId) {
+        String jpql = """
+            update Message m
+            set m.isRead = true, m.readAt = CURRENT_TIMESTAMP
+            where m.receiver.id = :rid
+              and m.sender.id   = :oid
+              and m.isRead = false
+        """;
+        int updated = em.createQuery(jpql)
+                .setParameter("rid", receiverId)
+                .setParameter("oid", otherUserId)
+                .executeUpdate();
+        em.flush();
+        return updated;
     }
 
     @Override

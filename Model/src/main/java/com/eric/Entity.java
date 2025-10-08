@@ -10,16 +10,6 @@ public class Entity<ID> implements Serializable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.AUTO)
-//    @GeneratedValue(strategy = GenerationType.TABLE, generator = "table-generator")
-//    @TableGenerator(
-//            name = "table-generator",
-//            table = "hibernate_sequences",
-//            pkColumnName = "sequence_name",
-//            valueColumnName = "next_val",
-//            pkColumnValue = "default",
-//            initialValue = 1,
-//            allocationSize = 1
-//    )
     @Column(name = "id", columnDefinition = "integer")
     private ID id;
 
